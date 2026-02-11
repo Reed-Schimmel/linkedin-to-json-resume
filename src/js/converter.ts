@@ -177,14 +177,21 @@ export const processors = {
         const elements = CSVToArray(content);
         const awards = elements
             .slice(1)
-            .map((elem) => ({
-                title: elem[0],
-                date: moment(elem[3], ["YYYY-MM", "MMMM YYYY"]).format("YYYY-MM-DD"),
-                awarder: "",
-                summary: elem[1],
-            }));
+            .map((elem) => {
+                const m = moment(elem[3], ["YYYY-MM", "MMMM YYYY"]);
+                return {
+                    title: elem[0],
+                    date: m.isValid() ? m.format("YYYY-MM-DD") : null,
+                    awarder: "",
+                    summary: elem[1],
+                };
+            });
         linkedinToJsonResume.processAwards(
-            awards.sort((p1, p2) => -p1.date.localeCompare(p2.date))
+            awards.sort((p1, p2) => {
+                if (!p1.date) return 1;
+                if (!p2.date) return -1;
+                return -p1.date.localeCompare(p2.date);
+            })
         );
     },
 
@@ -505,12 +512,10 @@ class LinkedInToJsonResume {
 
   processAwards(awards) {
     this.target.awards = awards.map((award) => ({
-      ...{
-        title: award.title,
-        date: `${award.date}`,
-        awarder: award.awarder,
-        summary: award.summary,
-      },
+      title: award.title,
+      ...(award.date ? { date: award.date } : {}),
+      awarder: award.awarder,
+      summary: award.summary,
     }));
   }
 
@@ -536,7 +541,7 @@ class LinkedInToJsonResume {
     this.target.skills.map((skill) => {
         endorsements.filter((endorsement) => {
             if (endorsement.name === skill.name) {
-                skill.level = endorsement.level;
+                skill.level = `${endorsement.level}`;
                 processedSkills.add(skill.name);
             }
         });
@@ -546,7 +551,7 @@ class LinkedInToJsonResume {
     // are not in the skills array
     endorsements.forEach((endorsement) => {
         if (!processedSkills.has(endorsement.name)) {
-            this.target.skills.push({ ...endorsement, keywords: [] });
+            this.target.skills.push({ ...endorsement, level: `${endorsement.level}`, keywords: [] });
             processedSkills.add(endorsement.name);
         }
     });
